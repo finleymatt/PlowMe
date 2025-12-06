@@ -1,0 +1,22 @@
+{
+  "name": "snowgo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SnowGo - On-demand snowplow service platform",
+  "workspaces": [
+    "backend",
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "backend:dev": "npm run dev --workspace=backend",
+    "backend:build": "npm run build --workspace=backend",
+    "customer:start": "npm run start --workspace=@snowgo/customer-app",
+    "driver:start": "npm run start --workspace=@snowgo/driver-app",
+    "db:migrate": "npm run migrate --workspace=backend",
+    "db:seed": "npm run seed --workspace=backend"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
