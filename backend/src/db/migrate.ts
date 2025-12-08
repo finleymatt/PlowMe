@@ -8,9 +8,13 @@ async function migrate() {
   console.log('🚀 Running migrations...');
 
   try {
-    // Enable PostGIS extension
-    await sql`CREATE EXTENSION IF NOT EXISTS postgis`;
-    console.log('✅ PostGIS extension enabled');
+    // Try to enable PostGIS extension (optional - will use JS distance calc if not available)
+    try {
+      await sql`CREATE EXTENSION IF NOT EXISTS postgis`;
+      console.log('✅ PostGIS extension enabled');
+    } catch {
+      console.log('⚠️  PostGIS not available - using JavaScript distance calculations');
+    }
 
     // Create ENUMs
     await sql`
@@ -153,14 +157,13 @@ async function migrate() {
     await sql`CREATE INDEX IF NOT EXISTS drivers_stripe_connect_idx ON drivers(stripe_connect_id)`;
     console.log('✅ Drivers table created');
 
-    // Create driver_locations table with PostGIS
+    // Create driver_locations table
     await sql`
       CREATE TABLE IF NOT EXISTS driver_locations (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         driver_id UUID NOT NULL UNIQUE REFERENCES drivers(id),
         latitude DOUBLE PRECISION NOT NULL,
         longitude DOUBLE PRECISION NOT NULL,
-        location GEOGRAPHY(Point, 4326),
         heading DOUBLE PRECISION,
         speed DOUBLE PRECISION,
         accuracy DOUBLE PRECISION,
@@ -169,7 +172,7 @@ async function migrate() {
     `;
 
     await sql`CREATE INDEX IF NOT EXISTS driver_locations_driver_id_idx ON driver_locations(driver_id)`;
-    await sql`CREATE INDEX IF NOT EXISTS driver_locations_geo_idx ON driver_locations USING GIST(location)`;
+    await sql`CREATE INDEX IF NOT EXISTS driver_locations_lat_lng_idx ON driver_locations(latitude, longitude)`;
     console.log('✅ Driver locations table created');
 
     // Create addresses table
@@ -186,7 +189,6 @@ async function migrate() {
         country VARCHAR(100) DEFAULT 'USA',
         latitude DOUBLE PRECISION NOT NULL,
         longitude DOUBLE PRECISION NOT NULL,
-        location GEOGRAPHY(Point, 4326),
         driveway_size driveway_size DEFAULT 'medium',
         driveway_sq_ft INTEGER,
         special_instructions TEXT,
@@ -199,7 +201,7 @@ async function migrate() {
     `;
 
     await sql`CREATE INDEX IF NOT EXISTS addresses_user_id_idx ON addresses(user_id)`;
-    await sql`CREATE INDEX IF NOT EXISTS addresses_geo_idx ON addresses USING GIST(location)`;
+    await sql`CREATE INDEX IF NOT EXISTS addresses_lat_lng_idx ON addresses(latitude, longitude)`;
     console.log('✅ Addresses table created');
 
     // Create subscription_plans table
@@ -413,7 +415,6 @@ async function migrate() {
         zip_code VARCHAR(20) NOT NULL,
         latitude DOUBLE PRECISION NOT NULL,
         longitude DOUBLE PRECISION NOT NULL,
-        location GEOGRAPHY(Point, 4326),
         alert_type VARCHAR(50) NOT NULL,
         expected_snowfall DECIMAL(4, 2),
         start_time TIMESTAMP,
@@ -426,7 +427,7 @@ async function migrate() {
       )
     `;
 
-    await sql`CREATE INDEX IF NOT EXISTS weather_alerts_geo_idx ON weather_alerts USING GIST(location)`;
+    await sql`CREATE INDEX IF NOT EXISTS weather_alerts_zip_idx ON weather_alerts(zip_code)`;
     console.log('✅ Weather alerts table created');
 
     // Create driver_service_areas table
@@ -442,41 +443,6 @@ async function migrate() {
 
     await sql`CREATE INDEX IF NOT EXISTS driver_service_areas_driver_zip_idx ON driver_service_areas(driver_id, zip_code)`;
     console.log('✅ Driver service areas table created');
-
-    // Create function to update location geography column
-    await sql`
-      CREATE OR REPLACE FUNCTION update_location_geography()
-      RETURNS TRIGGER AS $$
-      BEGIN
-        NEW.location = ST_SetSRID(ST_MakePoint(NEW.longitude, NEW.latitude), 4326)::geography;
-        RETURN NEW;
-      END;
-      $$ LANGUAGE plpgsql;
-    `;
-
-    // Create triggers for auto-updating geography columns
-    await sql`
-      DROP TRIGGER IF EXISTS update_driver_locations_geo ON driver_locations;
-      CREATE TRIGGER update_driver_locations_geo
-        BEFORE INSERT OR UPDATE OF latitude, longitude ON driver_locations
-        FOR EACH ROW EXECUTE FUNCTION update_location_geography();
-    `;
-
-    await sql`
-      DROP TRIGGER IF EXISTS update_addresses_geo ON addresses;
-      CREATE TRIGGER update_addresses_geo
-        BEFORE INSERT OR UPDATE OF latitude, longitude ON addresses
-        FOR EACH ROW EXECUTE FUNCTION update_location_geography();
-    `;
-
-    await sql`
-      DROP TRIGGER IF EXISTS update_weather_alerts_geo ON weather_alerts;
-      CREATE TRIGGER update_weather_alerts_geo
-        BEFORE INSERT OR UPDATE OF latitude, longitude ON weather_alerts
-        FOR EACH ROW EXECUTE FUNCTION update_location_geography();
-    `;
-
-    console.log('✅ Triggers created');
 
     console.log('🎉 All migrations completed successfully!');
 
