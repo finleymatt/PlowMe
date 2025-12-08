@@ -20,13 +20,15 @@ import { setupSocketHandlers } from './socket/index.js';
 import { weatherService } from './services/weather.js';
 
 const fastify = Fastify({
-  logger: {
-    level: config.nodeEnv === 'production' ? 'info' : 'debug',
-    transport: config.nodeEnv !== 'production' ? {
-      target: 'pino-pretty',
-      options: { colorize: true }
-    } : undefined
-  }
+  logger: config.nodeEnv === 'production'
+    ? { level: 'info' }
+    : {
+        level: 'debug',
+        transport: {
+          target: 'pino-pretty',
+          options: { colorize: true }
+        }
+      }
 });
 
 // Create HTTP server for Socket.io
